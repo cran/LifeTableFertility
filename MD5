@@ -1,0 +1,15 @@
+be86c12321771ab051099ce47b6d2883 *DESCRIPTION
+2b0ab8bd3c6acdb9c34f3a62ca904f06 *LICENSE
+826ab76cb435f4dfa34cb725add15256 *NAMESPACE
+5aa102021a272cfe8f5a1a9ed86a985a *NEWS.md
+c4b60e9af6e524cf51e562451ff211fc *R/core_lifetable.R
+10412557bd2a529ec334ee57897ec030 *R/run_app.R
+b72ae47819bce35482e35e1fb81a0a8b *R/utils_io.R
+ee9d4debb3261a8d8d979135e213365e *README.md
+9534fe3fda964e2154caf3fe34ee0f14 *inst/CITATION
+b675f2d99d82c59674707ccb71ee39b7 *inst/app/app.R
+838fdc6e35c6bcc70a49bdd6ee474324 *man/LifeTableFertility.Rd
+587d663a5984900cf17faa1009ee782f *man/run_app.Rd
+8cf2875a2125cbd176dc8ff247042987 *tests/testthat.R
+9282160315d98250293be8b394a01076 *tests/testthat/test-core-demography.R
+5d2c4279bcdd90c0dee6e579483007d8 *tests/testthat/test-run-app.R
