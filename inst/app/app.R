@@ -17,19 +17,40 @@ clean_names <- function(nm) {
   trimws(nm)
 }
 
-read_table_smart <- function(path) {
-  first <- readLines(path, n = 1, warn = FALSE, encoding = "UTF-8")
+read_table_smart <- function(path, file_name = NULL) {
+  ext_source <- if (!is.null(file_name) && nzchar(file_name)) file_name else path
+  ext <- tolower(tools::file_ext(ext_source))
   
-  if (grepl("\t", first, fixed = TRUE)) {
-    df <- utils::read.delim(path, stringsAsFactors = FALSE, check.names = FALSE)
-  } else if (grepl(";", first, fixed = TRUE)) {
-    df <- utils::read.csv2(path, stringsAsFactors = FALSE, check.names = FALSE)
+  if (ext %in% c("xls", "xlsx")) {
+    df <- as.data.frame(readxl::read_excel(path), stringsAsFactors = FALSE)
   } else {
-    df <- utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE)
+    first <- readLines(path, n = 1, warn = FALSE, encoding = "UTF-8")
+    
+    if (grepl("\t", first, fixed = TRUE)) {
+      df <- utils::read.delim(path, stringsAsFactors = FALSE, check.names = FALSE)
+    } else if (grepl(";", first, fixed = TRUE)) {
+      df <- utils::read.csv2(path, stringsAsFactors = FALSE, check.names = FALSE)
+    } else {
+      df <- utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE)
+    }
   }
   
   names(df) <- clean_names(names(df))
   df
+}
+
+select_column_guess <- function(cols, pattern, default_index) {
+  m <- grep(pattern, cols, ignore.case = TRUE, value = TRUE)
+  if (length(m) > 0) m[1] else cols[min(default_index, length(cols))]
+}
+
+map_input_columns <- function(df, female_col, age_col, eggs_col) {
+  data.frame(
+    female_id = df[[female_col]],
+    age_day = df[[age_col]],
+    eggs = df[[eggs_col]],
+    stringsAsFactors = FALSE
+  )
 }
 
 clean_day1 <- function(df) {
@@ -197,11 +218,16 @@ ui <- shiny::fluidPage(
   shiny::titlePanel("Life Table & Fertility"),
   shiny::sidebarLayout(
     shiny::sidebarPanel(
-      shiny::fileInput("file", "Upload file", accept = c(".csv", ".txt", ".tsv")),
+      shiny::fileInput("file", "Upload CSV or Excel", accept = c(".csv", ".CSV", ".txt", ".tsv", ".xls", ".xlsx")),
       shiny::actionButton("load_example", "Load example (Plutella xylostella)"),
       shiny::tags$hr(),
+      shiny::tags$details(
+        shiny::tags$summary("Column mapping (optional)"),
+        shiny::uiOutput("col_select")
+      ),
+      shiny::tags$hr(),
       shiny::numericInput("dev_days", "Immature development (days):", value = 0, min = 0, step = 1),
-      shiny::numericInput("sex_ratio", "Female proportion (0–1):", value = 0.5, min = 0.01, max = 1, step = 0.01),
+      shiny::numericInput("sex_ratio", "Female proportion (0-1):", value = 0.5, min = 0.01, max = 1, step = 0.01),
       shiny::tags$hr(),
       shiny::selectInput(
         "ci_method", "95% CI method:",
@@ -227,7 +253,7 @@ ui <- shiny::fluidPage(
         shiny::tags$strong("How to cite"),
         shiny::tags$p(
           style = "font-size: 12.5px; line-height: 1.35;",
-          "Please use: citation('LifeTableFertility')"
+          "Almaraz Valle, V. M., Rodr\u00edguez Maciel, J. C., Ram\u00edrez Valverde, G., Tejeda Reyes, M. A., & Urzua Gutierrez, J. A. (2026). LifeTableFertility: Shiny Application for Life Table and Fertility Analysis from Individual Females. R package version 0.1.1."
         )
       )
     ),
@@ -235,18 +261,7 @@ ui <- shiny::fluidPage(
       shiny::tabsetPanel(
         shiny::tabPanel("Raw data", DT::DTOutput("raw")),
         shiny::tabPanel("Life table", DT::DTOutput("life_tbl")),
-        shiny::tabPanel("Parameters", DT::DTOutput("params_tbl")),
-        shiny::tabPanel(
-          "Plots",
-          shiny::plotOutput("p_lx", height = 260),
-          shiny::downloadButton("dl_lx", "Download lx figure (PNG)"),
-          shiny::tags$hr(),
-          shiny::plotOutput("p_mx", height = 260),
-          shiny::downloadButton("dl_mx", "Download mx figure (PNG)"),
-          shiny::tags$hr(),
-          shiny::plotOutput("p_lxmx", height = 260),
-          shiny::downloadButton("dl_lxmx", "Download lxmx figure (PNG)")
-        )
+        shiny::tabPanel("Parameters", DT::DTOutput("params_tbl"))
       )
     )
   )
@@ -264,7 +279,7 @@ server <- function(input, output, session) {
   })
   
   shiny::observeEvent(input$file, {
-    rv$raw <- read_table_smart(input$file$datapath)
+    rv$raw <- read_table_smart(input$file$datapath, input$file$name)
     rv$out <- NULL
     rv$ci  <- NULL
   })
@@ -274,11 +289,46 @@ server <- function(input, output, session) {
     DT::datatable(rv$raw, options = list(pageLength = 12))
   })
   
+  output$col_select <- shiny::renderUI({
+    shiny::req(rv$raw)
+    cols <- names(rv$raw)
+    if (length(cols) == 0) return(NULL)
+    
+    shiny::tagList(
+      shiny::selectInput(
+        "col_female", "Column: female_id",
+        choices = cols,
+        selected = select_column_guess(cols, "female|hembra|id", 1)
+      ),
+      shiny::selectInput(
+        "col_age", "Column: age_day",
+        choices = cols,
+        selected = select_column_guess(cols, "age|day|dia|edad", 2)
+      ),
+      shiny::selectInput(
+        "col_eggs", "Column: eggs",
+        choices = cols,
+        selected = select_column_guess(cols, "egg|huevo|fecund|ovip", 3)
+      )
+    )
+  })
+  
+  mapped_data <- shiny::reactive({
+    shiny::req(rv$raw)
+    cols <- names(rv$raw)
+    shiny::validate(shiny::need(length(cols) >= 3, "The input file must contain at least three columns."))
+    
+    female_col <- if (!is.null(input$col_female) && input$col_female %in% cols) input$col_female else select_column_guess(cols, "female|hembra|id", 1)
+    age_col <- if (!is.null(input$col_age) && input$col_age %in% cols) input$col_age else select_column_guess(cols, "age|day|dia|edad", 2)
+    eggs_col <- if (!is.null(input$col_eggs) && input$col_eggs %in% cols) input$col_eggs else select_column_guess(cols, "egg|huevo|fecund|ovip", 3)
+    
+    map_input_columns(rv$raw, female_col, age_col, eggs_col)
+  })
+  
   shiny::observeEvent(input$calc, {
     shiny::req(rv$raw)
     tryCatch({
-      req_cols(rv$raw, c("female_id", "age_day", "eggs"))
-      df_clean <- clean_day1(rv$raw)
+      df_clean <- clean_day1(mapped_data())
       
       rv$out <- build_life(df_clean, input$dev_days, input$sex_ratio)
       rv$ci  <- NULL
@@ -337,63 +387,6 @@ server <- function(input, output, session) {
       options = list(pageLength = 10)
     )
   })
-  
-  # ---- Plots (reactive) ----
-  plot_lx <- shiny::reactive({
-    shiny::req(rv$out)
-    d <- rv$out$life
-    ggplot2::ggplot(d, ggplot2::aes(age, lx)) +
-      ggplot2::geom_line() + ggplot2::geom_point() +
-      ggplot2::labs(title = "Survival (lx)", x = "Age (days)", y = "lx")
-  })
-  
-  plot_mx <- shiny::reactive({
-    shiny::req(rv$out)
-    d <- rv$out$life
-    ggplot2::ggplot(d, ggplot2::aes(age, mx)) +
-      ggplot2::geom_line() + ggplot2::geom_point() +
-      ggplot2::labs(title = "Fertility (mx)", x = "Age (days)", y = "mx")
-  })
-  
-  plot_lxmx <- shiny::reactive({
-    shiny::req(rv$out)
-    d <- rv$out$life
-    ggplot2::ggplot(d, ggplot2::aes(age, lxmx)) +
-      ggplot2::geom_line() + ggplot2::geom_point() +
-      ggplot2::labs(title = "Reproduction (lx·mx)", x = "Age (days)", y = "lx·mx")
-  })
-  
-  output$p_lx   <- shiny::renderPlot({ plot_lx() })
-  output$p_mx   <- shiny::renderPlot({ plot_mx() })
-  output$p_lxmx <- shiny::renderPlot({ plot_lxmx() })
-  
-  # ---- Downloads (direct PNG) ----
-  output$dl_lx <- shiny::downloadHandler(
-    filename = function() paste0("figure_lx_", Sys.Date(), ".png"),
-    contentType = "image/png",
-    content = function(file) {
-      shiny::req(rv$out)
-      ggplot2::ggsave(filename = file, plot = plot_lx(), width = 7, height = 4.5, dpi = 300, device = "png")
-    }
-  )
-  
-  output$dl_mx <- shiny::downloadHandler(
-    filename = function() paste0("figure_mx_", Sys.Date(), ".png"),
-    contentType = "image/png",
-    content = function(file) {
-      shiny::req(rv$out)
-      ggplot2::ggsave(filename = file, plot = plot_mx(), width = 7, height = 4.5, dpi = 300, device = "png")
-    }
-  )
-  
-  output$dl_lxmx <- shiny::downloadHandler(
-    filename = function() paste0("figure_lxmx_", Sys.Date(), ".png"),
-    contentType = "image/png",
-    content = function(file) {
-      shiny::req(rv$out)
-      ggplot2::ggsave(filename = file, plot = plot_lxmx(), width = 7, height = 4.5, dpi = 300, device = "png")
-    }
-  )
   
   # ---- CSV downloads ----
   output$download_table <- shiny::downloadHandler(

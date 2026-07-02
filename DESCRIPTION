@@ -1,7 +1,7 @@
 Package: LifeTableFertility
 Type: Package
 Title: 'shiny' Application for Life Table and Fertility Analysis
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: c(
   person("Victor Manuel", "Almaraz Valle", email = "almarazkrae@gmail.com", role = c("aut", "cre"),
          comment = c(ORCID = "0000-0002-3673-8002")))
@@ -9,15 +9,13 @@ Description: Provides a 'shiny' application to construct age-specific life table
 License: MIT + file LICENSE
 Encoding: UTF-8
 RoxygenNote: 7.3.3
-Imports: shiny, stats, utils
-Suggests: knitr, DT, ggplot2, rmarkdown, testthat (>= 3.0.0)
+Imports: shiny, stats, utils, DT, readxl
+Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
 Config/testthat/edition: 3
-URL: https://github.com/almarazkrae-4081/LifeTableFertility
-BugReports: https://github.com/almarazkrae-4081/LifeTableFertility/issues
 NeedsCompilation: no
-Packaged: 2026-02-13 06:33:22 UTC; rosy_
+Packaged: 2026-07-01 07:44:36 UTC; rosy_
 Author: Victor Manuel Almaraz Valle [aut, cre] (ORCID:
     <https://orcid.org/0000-0002-3673-8002>)
 Maintainer: Victor Manuel Almaraz Valle <almarazkrae@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-02-17 22:00:08 UTC
+Date/Publication: 2026-07-02 04:30:02 UTC
